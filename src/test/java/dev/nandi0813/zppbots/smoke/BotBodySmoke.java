@@ -13,6 +13,7 @@ import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.world.WorldUnloadEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -46,6 +47,7 @@ public final class BotBodySmoke extends JavaPlugin implements Listener {
     private int humanOnlineCount;
     private int loadAttempts;
     private BukkitTask loadTask;
+    private WorldUnloadEvent syntheticUnload;
 
     @Override
     public void onEnable() {
@@ -238,7 +240,9 @@ public final class BotBodySmoke extends JavaPlugin implements Listener {
             Map<?, ?> nativeBodies = mapField(platform);
 
             Injected first = injectDiagnostic(diagnostics, active, diagnosticIds, world, spawn, nativeBodies);
-            Bukkit.getPluginManager().callEvent(new WorldUnloadEvent(world));
+            syntheticUnload = new WorldUnloadEvent(world);
+            Bukkit.getPluginManager().callEvent(syntheticUnload);
+            syntheticUnload = null;
             check(!first.actor().player().isValid() && Bukkit.getEntity(first.actor().entityId()) == null, "synthetic world unload kept body");
             check(!SmokeIdentity.isManaged(first.actor().entityId()), "synthetic world unload kept identity");
             check(active.isEmpty() && diagnosticIds.isEmpty(), "synthetic world unload kept diagnostic tracking");
@@ -393,6 +397,12 @@ public final class BotBodySmoke extends JavaPlugin implements Listener {
                 throw new IllegalStateException("Unable to inject invalid registration state", exception);
             }
         }
+    }
+
+    // The core cancels unloads of the lobby world; only this smoke's own event is let through.
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onSyntheticUnload(WorldUnloadEvent event) {
+        if (event == syntheticUnload) event.setCancelled(false);
     }
 
     private void forget(BotActor actor, BodyToken token) {
