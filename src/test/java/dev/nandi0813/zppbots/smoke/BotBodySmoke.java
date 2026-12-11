@@ -90,7 +90,7 @@ public final class BotBodySmoke extends JavaPlugin implements Listener {
             check(platform != null, "diagnostics platform is unavailable");
 
             String version = Bukkit.getMinecraftVersion();
-            check(version.equals("1.21.11") || version.matches("26\\.[123](?:\\.[0-9]+)?"), "Unexpected Minecraft version " + version);
+            check(version.equals("1.21.11") || version.matches("26\\.[1234](?:\\.[0-9]+)?"), "Unexpected Minecraft version " + version);
             check(platform.getClass().getName().equals("dev.nandi0813.zppbots.platform.PaperBotPlatform"),
                     "wrong backend: " + platform.getClass().getName());
 

@@ -4,6 +4,8 @@ lombok = "1.18.48"
 json = "20260814"
 junit = "5.14.3"
 zonepractice-api = "2.10.0"
+bstats = "3.2.1"
+shadow = "9.6.1"
 
 [libraries]
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
@@ -13,3 +15,7 @@ json = { module = "org.json:json", version.ref = "json" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+bstats-bukkit = { module = "org.bstats:bstats-bukkit", version.ref = "bstats" }
+
+[plugins]
+shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }

@@ -11,6 +11,7 @@ import dev.nandi0813.zppbots.provider.NativeBotProvider;
 import dev.nandi0813.zppbots.settings.SettingsLoader;
 import io.papermc.paper.ServerBuildInfo;
 import lombok.Getter;
+import org.bstats.bukkit.Metrics;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -52,6 +53,7 @@ public final class ZPPBots extends JavaPlugin {
     @Getter
     private Object diagnostics;
     private Runnable diagnosticsCleanup;
+    private Metrics metrics;
 
     @Override
     public void onEnable() {
@@ -115,10 +117,13 @@ public final class ZPPBots extends JavaPlugin {
         Objects.requireNonNull(getCommand("botpractice")).setTabCompleter(botPractice);
         getServer().getPluginManager().registerEvents(new BotSetupMenu.Clicks(), this);
         getServer().getPluginManager().registerEvents(new BotDamageListener(provider), this);
+        metrics = new Metrics(this, 35980);
     }
 
     @Override
     public void onDisable() {
+        if (metrics != null) metrics.shutdown();
+        metrics = null;
         getServer().getScheduler().cancelTasks(this);
         for (Player player : getServer().getOnlinePlayers()) {
             if (player.getOpenInventory().getTopInventory().getHolder(false) instanceof BotSetupMenu) player.closeInventory();

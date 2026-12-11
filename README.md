@@ -5,9 +5,11 @@ Free and open source PvP practice bots addon for [ZonePractice Pro](https://gith
 ## Requirements
 
 - ZonePractice Pro with API 2.8.0 or newer (API level 7)
-- Paper 1.21.11, 26.1.x, 26.2 or 26.3
+- Paper 1.21.11, 26.1.x, 26.2, 26.3 or 26.4
 - Java 25
 - PacketEvents, which ZonePractice Pro already needs
+
+The plugin sends anonymous usage statistics to [bStats](https://bstats.org/plugin/bukkit/ZPP-Bots/35980). Server owners can turn this off for all plugins in `plugins/bStats/config.yml`.
 
 ## Installation
 
