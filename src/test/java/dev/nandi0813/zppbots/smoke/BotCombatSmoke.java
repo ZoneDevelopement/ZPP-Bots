@@ -9,6 +9,7 @@ import io.papermc.paper.event.player.PlayerArmSwingEvent;
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
+import org.bukkit.GameRule;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -152,6 +153,8 @@ public final class BotCombatSmoke implements Listener {
         world.setSpawnFlags(false, false);
         world.setTime(6000L);
         world.setDifficulty(Difficulty.NORMAL);
+        // Other smokes turn natural regeneration off in this shared world and the rule is saved with it.
+        world.setGameRule(GameRule.NATURAL_REGENERATION, true);
     }
 
     private void tick() {
