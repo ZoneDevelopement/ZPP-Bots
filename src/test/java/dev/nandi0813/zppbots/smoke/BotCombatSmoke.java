@@ -63,7 +63,7 @@ public final class BotCombatSmoke implements Listener {
             "slot-cancel", "reach-in", "reach-out", "wall", "aim-miss", "occluded", "critical", "sweep", "sprint-hit",
             "shield-early", "shield-front", "shield-rear", "shield-side", "shield-release", "shield-axe", "walk",
             "shield-walk", "food", "food-interrupt", "food-cancel", "golden-apple", "exhaustion", "regeneration",
-            "armor", "enchant-effects", "kb-resistance", "damage-cancel", "damage-knockback-modify", "survival-death");
+            "armor", "enchant-effects", "kb-resistance", "damage-cancel", "damage-knockback-modify", "wind-burst", "survival-death");
     private static final double EPSILON = 1.0e-5;
 
     private final JavaPlugin plugin;
@@ -182,6 +182,7 @@ public final class BotCombatSmoke implements Listener {
             if (attackerRequest.attack()) {
                 BotPlatform.Snapshot beforeHit = platform.snapshot(attacker);
                 metrics.put("preHitCooldown", (double) beforeHit.attackCooldown());
+                if (scenario().equals("wind-burst")) attacker.player().setFallDistance(3);
                 if (scenario().equals("critical")) {
                     metrics.put("preHitOnGround", beforeHit.onGround() ? 1.0 : 0.0);
                     metrics.put("preHitFallDistance", (double) attacker.player().getFallDistance());
@@ -266,6 +267,11 @@ public final class BotCombatSmoke implements Listener {
         if (name.startsWith("shield-") && !name.equals("shield-walk")) target.player().getInventory().setItemInOffHand(new ItemStack(Material.SHIELD));
         if (name.equals("shield-walk")) attacker.player().getInventory().setItemInOffHand(new ItemStack(Material.SHIELD));
         if (name.equals("shield-axe")) attacker.player().getInventory().setItemInMainHand(new ItemStack(Material.DIAMOND_AXE));
+        if (name.equals("wind-burst")) {
+            ItemStack mace = new ItemStack(Material.MACE);
+            mace.addUnsafeEnchantment(Enchantment.WIND_BURST, 1);
+            attacker.player().getInventory().setItemInMainHand(mace);
+        }
         if (name.equals("shield-rear")) target.player().setRotation(0, 0);
         if (name.equals("shield-side")) target.player().setRotation(90, 0);
         if (name.equals("armor")) target.player().getInventory().setArmorContents(new ItemStack[]{
@@ -386,6 +392,7 @@ public final class BotCombatSmoke implements Listener {
         if (attacker == null) return;
         BotPlatform.Snapshot attackerState = platform.snapshot(attacker);
         BotPlatform.Snapshot targetState = target == null || !target.player().isValid() ? null : platform.snapshot(target);
+        if (scenario().equals("wind-burst")) metrics.merge("maxRise", attackerState.y() - origin.getY(), Math::max);
         minHealth = Math.min(minHealth, attackerState.health());
         maxAbsorption = Math.max(maxAbsorption, attackerState.absorption());
         if (targetState != null) {
@@ -639,6 +646,7 @@ public final class BotCombatSmoke implements Listener {
             case "damage-cancel" -> check(close(targetHealth, 20) && cancelledDamageEvents > 0, "damage cancellation was not retained");
             case "damage-knockback-modify" -> check(close(targetHealth, 18) && modifiedDamage && modifiedKnockback && close(maxDisplacement, 0),
                     "modified damage/knockback did not match fixture");
+            case "wind-burst" -> check(maxTargetDamage > 0 && metrics.getOrDefault("maxRise", 0.0) > 2, "wind burst did not launch the attacker");
             case "survival-death" -> check(deathEvents > 0 && metrics.containsKey("fireDamage") && metrics.containsKey("fallDamage") && damageEvents > 0, "fall/fire/death events were incomplete");
             default -> throw new IllegalStateException("Unexpected combat case " + name);
         }

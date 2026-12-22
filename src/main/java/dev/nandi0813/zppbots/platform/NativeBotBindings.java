@@ -77,6 +77,9 @@ final class NativeBotBindings {
     final Method updatePlayerPose;
     final Method motionId;
     final Method motionMovement;
+    final Method explosionPush;
+    /** Null when the push packet always addresses its receiver. */
+    final Method explosionPushId;
     final Method entityId;
     final Method streamEncode;
     final Method streamDecode;
@@ -154,6 +157,7 @@ final class NativeBotBindings {
     final EnumMap<EquipmentSlot, Object> equipmentSlots;
     final Class<?> packetClass;
     final Class<?> motionPacketClass;
+    final Class<?> explosionPushPacketClass;
     final Class<?> listenerCallbackClass;
     final Class<?> connectionClass;
     final Constructor<?> sinkConstructor;
@@ -383,6 +387,21 @@ final class NativeBotBindings {
         updatePlayerPose.setAccessible(true);
         motionId = eitherMethod(motionPacketClass, "getId", "id", int.class);
         motionMovement = eitherMethod(motionPacketClass, "getMovement", "movement", vec3Class);
+        // 26.4 sends an explosion's push in its own packet; older versions put it in the explosion packet
+        Class<?> pushPacketClass;
+        Method pushId = null;
+        Method push;
+        try {
+            pushPacketClass = load("net.minecraft.network.protocol.game.ClientboundAddEntityMotionPacket", loader);
+            pushId = method(pushPacketClass, "id", int.class);
+            push = method(pushPacketClass, "impulse", vec3Class);
+        } catch (ClassNotFoundException absent) {
+            pushPacketClass = load("net.minecraft.network.protocol.game.ClientboundExplodePacket", loader);
+            push = method(pushPacketClass, "playerKnockback", java.util.Optional.class);
+        }
+        explosionPushPacketClass = pushPacketClass;
+        explosionPushId = pushId;
+        explosionPush = push;
         entityId = method(nativeEntityClass, "getId", int.class);
         streamEncode = method(streamEncoderClass, "encode", void.class, Object.class, Object.class);
         streamDecode = method(streamDecoderClass, "decode", Object.class, Object.class);

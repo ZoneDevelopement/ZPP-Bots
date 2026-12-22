@@ -101,8 +101,23 @@ public final class PaperBotPlatform implements BotPlatform {
             Body[] capturedBody = new Body[1];
             Consumer<Object> packets = packet -> {
                 Body current = capturedBody[0];
-                if (current == null || bodies.get(identity) != current || packet == null
-                        || !b.motionPacketClass.isInstance(packet)) return;
+                if (current == null || bodies.get(identity) != current || packet == null) return;
+                if (b.explosionPushPacketClass.isInstance(packet)) {
+                    BotGuards.requireMainThread();
+                    // Like the client, add the push to a motion packet that came first (mace smash, then wind burst);
+                    // step() would overwrite it otherwise. Without one the body's own velocity already has the push.
+                    if (b.explosionPushId != null
+                            && (int) b.call(b.explosionPushId, packet) != (int) b.call(b.entityId, current.handle)) return;
+                    Object[] pending = current.pendingMotion;
+                    Object push = b.call(b.explosionPush, packet);
+                    if (push instanceof java.util.Optional<?> knockback) push = knockback.orElse(null);
+                    if (pending != null && push != null) current.pendingMotion = new Object[]{
+                            (double) pending[0] + (double) b.get(b.vecX, push),
+                            (double) pending[1] + (double) b.get(b.vecY, push),
+                            (double) pending[2] + (double) b.get(b.vecZ, push)};
+                    return;
+                }
+                if (!b.motionPacketClass.isInstance(packet)) return;
                 BotGuards.requireMainThread();
                 if ((int) b.call(b.motionId, packet) != (int) b.call(b.entityId, current.handle)) return;
                 Object rawBuffer = b.call(b.allocateBuffer, null);
