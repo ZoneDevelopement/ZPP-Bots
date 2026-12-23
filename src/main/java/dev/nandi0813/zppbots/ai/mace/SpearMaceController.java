@@ -22,12 +22,14 @@ import org.bukkit.inventory.PlayerInventory;
 public final class SpearMaceController {
 
     private static final double FULL_DASH_DIST = 14.0;
-    private static final double SHORT_DASH_DIST = 5.0;
+    private static final double SHORT_DASH_DIST = 3.5;
     private static final float DASH_PITCH_FAR = 0.0F;
     private static final float DASH_PITCH_NEAR = 40.0F;
-    private static final int MOMENTUM_LEAD_TICKS = 8;
+    private static final int MOMENTUM_LEAD_TICKS = 4;
     private static final double SPEAR_REACH = 4.5;
     private static final int DASH_INTERVAL_TICKS = 4;
+    private static final int MAX_GROUND_DASHES = 3;
+    private static final float MIN_LUNGE_ATTACK_STRENGTH = 0.7F;
     private static final double MIN_FALL_DIST = 1.5;
     private static final double WINDBURST_LAUNCH_VEL = 0.4;
     private static final int MAX_RISING_TICKS = 60;
@@ -43,6 +45,7 @@ public final class SpearMaceController {
     private int dashesThisCombo = 0;
     private double lastDashGap = Double.MAX_VALUE;
     private boolean flyPastHit = false;
+    private boolean onGroundDash = false;
     private int lastDashTick = -100;
     private int tickCounter = 0;
     private boolean spearPopActive = false;
@@ -118,6 +121,40 @@ public final class SpearMaceController {
         }
     }
 
+    static boolean shouldSustainAltitude(boolean dashChain, boolean airborne, double gap, double vy, int windChargeSlot) {
+        return dashChain
+                && airborne
+                && gap > SHORT_DASH_DIST
+                && vy < -0.25
+                && windChargeSlot >= 0
+                && windChargeSlot <= 8;
+    }
+
+    static boolean shouldChainDash(
+            boolean dashChain,
+            int dashesThisCombo,
+            int ticksSinceLastDash,
+            double horizSpeed,
+            double speedGate,
+            boolean onGroundDash) {
+        if (ticksSinceLastDash < DASH_INTERVAL_TICKS) {
+            return false;
+        }
+        if (onGroundDash && dashesThisCombo >= MAX_GROUND_DASHES) {
+            return false;
+        }
+        boolean chainOk = dashChain || dashesThisCombo == 0;
+        return chainOk && horizSpeed < speedGate;
+    }
+
+    static boolean needsAnotherDash(double gap, double horizSpeed, double aboveHoriz) {
+        if (gap <= SHORT_DASH_DIST) {
+            return false;
+        }
+        double lead = horizSpeed * MOMENTUM_LEAD_TICKS;
+        return gap - lead > aboveHoriz;
+    }
+
     private boolean tickIdle(LivingEntity target, double dist) {
         if (!ctx.settings().techniques().spearMacing) {
             return false;
@@ -144,32 +181,50 @@ public final class SpearMaceController {
                 boolean airborneAbove = !onGroundStart && target.isOnGround() && pos.y() - tpos.y() >= minHeight
                         && horizIdle >= closeGapMin;
                 boolean airborneRising = !onGroundStart && !airborneAbove && Ent.velocity(bot).y() >= AIRBORNE_START_VEL;
+                spearSlot = findLungeSpearSlot();
+                maceSlot = findMaceSlot();
+                windChargeSlot = findWindChargeSlot();
+                if (spearSlot < 0 || maceSlot < 0) {
+                    return false;
+                }
+                boolean canWcLaunch = onGroundStart
+                        && windChargeSlot >= 0
+                        && !bot.hasCooldown(new ItemStack(Material.WIND_CHARGE));
+                boolean canGroundDash = onGroundStart
+                        && !canWcLaunch
+                        && horizIdle >= closeGapMin
+                        && ctx.settings().useSpearDash();
                 if (!onGroundStart && !airborneAbove && !airborneRising) {
                     return false;
-                } else if (onGroundStart && bot.hasCooldown(new ItemStack(Material.WIND_CHARGE))) {
+                } else if (onGroundStart && !canWcLaunch && !canGroundDash) {
+                    return false;
+                } else if (!ctx.settings().roll()) {
                     return false;
                 } else {
-                    spearSlot = findLungeSpearSlot();
-                    maceSlot = findWindBurstMaceSlot();
-                    windChargeSlot = findWindChargeSlot();
-                    if (spearSlot < 0 || maceSlot < 0) {
-                        return false;
-                    } else if (onGroundStart && windChargeSlot < 0) {
-                        return false;
-                    } else if (!ctx.settings().roll()) {
-                        return false;
-                    } else {
-                        prevSlot = InventoryUtils.selected(ctx);
-                        if (onGroundStart) {
-                            enterPhase(Phase.LAUNCHING);
-                        } else if (airborneAbove) {
-                            enterPhase(Phase.DASHING);
-                        } else {
-                            enterPhase(Phase.RISING);
+                    if (maceSlot >= 9) {
+                        maceSlot = InventoryUtils.moveToHotbarSafe(ctx, maceSlot);
+                        spearSlot = findLungeSpearSlot();
+                        windChargeSlot = findWindChargeSlot();
+                        if (spearSlot < 0 || maceSlot < 0) {
+                            return false;
                         }
-
-                        return true;
                     }
+                    prevSlot = InventoryUtils.selected(ctx);
+                    if (canWcLaunch) {
+                        onGroundDash = false;
+                        enterPhase(Phase.LAUNCHING);
+                    } else if (canGroundDash) {
+                        onGroundDash = true;
+                        enterPhase(Phase.DASHING);
+                    } else if (airborneAbove) {
+                        onGroundDash = false;
+                        enterPhase(Phase.DASHING);
+                    } else {
+                        onGroundDash = false;
+                        enterPhase(Phase.RISING);
+                    }
+
+                    return true;
                 }
             }
         }
@@ -240,7 +295,7 @@ public final class SpearMaceController {
         } else if (!comboItemsPresent()) {
             abort();
             return false;
-        } else if (phaseTick <= MAX_DASH_TICKS && !bot.isOnGround()) {
+        } else if (phaseTick <= MAX_DASH_TICKS && (onGroundDash || !bot.isOnGround())) {
             recoverSpearToHotbar();
             Vec3 pos = Ent.pos(bot);
             Vec3 tpos = Ent.pos(target);
@@ -257,16 +312,13 @@ public final class SpearMaceController {
                 return true;
             } else {
                 faceForDash(target);
+                if (onGroundDash) {
+                    driftToward(target);
+                }
                 double horizSpeed = Ent.velocity(bot).horizontalDistance();
                 TechniqueConfig smCfg = ctx.settings().techniques();
-                boolean chainOk = smCfg.dashChain || dashesThisCombo == 0;
                 double gapNow = Math.hypot(pos.x() - tpos.x(), pos.z() - tpos.z());
-                if (smCfg.dashChain
-                        && gapNow > FULL_DASH_DIST
-                        && Ent.velocity(bot).y() < -0.35
-                        && horizSpeed < 0.35
-                        && windChargeSlot >= 0
-                        && windChargeSlot <= 8
+                if (shouldSustainAltitude(smCfg.dashChain, !bot.isOnGround(), gapNow, Ent.velocity(bot).y(), windChargeSlot)
                         && SwapEngine.fireWindChargeDown(ctx, windChargeSlot)) {
                     return true;
                 } else {
@@ -275,11 +327,19 @@ public final class SpearMaceController {
                     double correctingSpeed = ctx.tuning().number(TuningKey.SPEAR_MACE_CORRECTING_SPEED).doubleValue();
                     double dashChainSpeed = ctx.tuning().number(TuningKey.SPEAR_MACE_DASH_CHAIN_SPEED).doubleValue();
                     double speedGate = correcting ? correctingSpeed : dashChainSpeed;
-                    boolean cadenceOk = tickCounter - lastDashTick >= DASH_INTERVAL_TICKS;
-                    if (cadenceOk && horizSpeed < speedGate && chainOk) {
+                    if (shouldChainDash(
+                            smCfg.dashChain,
+                            dashesThisCombo,
+                            tickCounter - lastDashTick,
+                            horizSpeed,
+                            speedGate,
+                            onGroundDash)) {
                         flyPastHit = false;
-                        dashesThisCombo++;
-                        performSpearDash(target);
+                        if (performSpearDash(target)) {
+                            dashesThisCombo++;
+                        } else {
+                            InventoryUtils.select(ctx, holdSlotForCharge());
+                        }
                     } else {
                         InventoryUtils.select(ctx, holdSlotForCharge());
                     }
@@ -290,7 +350,14 @@ public final class SpearMaceController {
                     double aboveFuzz = ctx.tuning().number(TuningKey.SPEAR_MACE_ABOVE_FUZZ).doubleValue();
                     double aboveThreshFuzz = ctx.tuning().number(TuningKey.SPEAR_MACE_ABOVE_HORIZ).doubleValue()
                             + ctx.random().nextDouble() * aboveFuzz;
-                    if (horizDist <= aboveThreshFuzz) {
+                    boolean groundDashDone = onGroundDash
+                            && dashesThisCombo >= MAX_GROUND_DASHES
+                            && tickCounter - lastDashTick >= DASH_INTERVAL_TICKS;
+                    if (horizDist <= aboveThreshFuzz || groundDashDone) {
+                        if (onGroundDash && bot.isOnGround()) {
+                            abort();
+                            return false;
+                        }
                         InventoryUtils.select(ctx, maceSlot);
                         enterPhase(Phase.SMASHING);
                     }
@@ -299,6 +366,10 @@ public final class SpearMaceController {
                 }
             }
         } else {
+            if (onGroundDash && bot.isOnGround()) {
+                abort();
+                return false;
+            }
             recoverSpearToHotbar();
             InventoryUtils.select(ctx, maceSlot);
             enterPhase(Phase.SMASHING);
@@ -466,6 +537,7 @@ public final class SpearMaceController {
         if (p == Phase.IDLE) {
             dashesThisCombo = 0;
             wcCancelUsed = false;
+            onGroundDash = false;
         }
 
         if (p != Phase.SMASHING) {
@@ -496,25 +568,30 @@ public final class SpearMaceController {
         enterPhase(Phase.IDLE);
     }
 
-    private void performSpearDash(LivingEntity target) {
-        if (bot.hasLineOfSight(target)) {
-            PlayerInventory inv = bot.getInventory();
-            ItemStack spear = inv.getItem(spearSlot);
-            if (getEnchantLevel(spear, "lunge") >= 3 && ItemKinds.isSpear(spear)) {
-                if (!(Ent.dist(bot, target) <= SHORT_DASH_DIST)) {
-                    Vec3 pos = Ent.pos(bot);
-                    Vec3 tpos = Ent.pos(target);
-                    double gap = Math.hypot(pos.x() - tpos.x(), pos.z() - tpos.z());
-                    double lead = Ent.velocity(bot).horizontalDistance() * MOMENTUM_LEAD_TICKS;
-                    if (!(gap - lead <= ctx.tuning().number(TuningKey.SPEAR_MACE_ABOVE_HORIZ).doubleValue())) {
-                        InventoryUtils.select(ctx, spearSlot);
-                        ctx.hands().stab();
-                        lastDashTick = tickCounter;
-                        InventoryUtils.select(ctx, holdSlotForCharge());
-                    }
-                }
-            }
+    private boolean performSpearDash(LivingEntity target) {
+        if (!bot.hasLineOfSight(target)) {
+            return false;
         }
+        PlayerInventory inv = bot.getInventory();
+        ItemStack spear = inv.getItem(spearSlot);
+        if (!ItemKinds.isSpear(spear) || getEnchantLevel(spear, "lunge") < 1) {
+            return false;
+        }
+        if (bot.hasCooldown(spear) || Ent.attackStrength(bot, 0.0F) < MIN_LUNGE_ATTACK_STRENGTH) {
+            return false;
+        }
+        Vec3 pos = Ent.pos(bot);
+        Vec3 tpos = Ent.pos(target);
+        double gap = Math.hypot(pos.x() - tpos.x(), pos.z() - tpos.z());
+        double aboveHoriz = ctx.tuning().number(TuningKey.SPEAR_MACE_ABOVE_HORIZ).doubleValue();
+        if (!needsAnotherDash(gap, Ent.velocity(bot).horizontalDistance(), aboveHoriz)) {
+            return false;
+        }
+        InventoryUtils.select(ctx, spearSlot);
+        ctx.hands().stab();
+        lastDashTick = tickCounter;
+        InventoryUtils.select(ctx, holdSlotForCharge());
+        return true;
     }
 
     private void performFlyPastJab(LivingEntity target) {
@@ -536,7 +613,7 @@ public final class SpearMaceController {
         d = Math.max(0.0, d - Ent.velocity(bot).horizontalDistance() * MOMENTUM_LEAD_TICKS);
         float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
         float pitch;
-        if (d >= FULL_DASH_DIST) {
+        if ((onGroundDash && bot.isOnGround()) || d >= FULL_DASH_DIST) {
             pitch = DASH_PITCH_FAR;
         } else {
             double t = Math.max(0.0, Math.min(1.0, (d - SHORT_DASH_DIST) / (FULL_DASH_DIST - SHORT_DASH_DIST)));
@@ -569,7 +646,9 @@ public final class SpearMaceController {
     }
 
     private void driftToward(LivingEntity target) {
-        double dist = Ent.dist(bot, target);
+        Vec3 pos = Ent.pos(bot);
+        Vec3 tpos = Ent.pos(target);
+        double dist = Math.hypot(tpos.x() - pos.x(), tpos.z() - pos.z());
         if (dist > ctx.tuning().number(TuningKey.SPEAR_MACE_DRIFT_STOP_DIST).doubleValue()) {
             ctx.controls().moveForward();
             ctx.controls().setSprinting(
@@ -582,13 +661,19 @@ public final class SpearMaceController {
 
     private void recoverSpearToHotbar() {
         PlayerInventory inv = bot.getInventory();
-        if (spearSlot < 0 || spearSlot >= 9 || getEnchantLevel(inv.getItem(spearSlot), "lunge") < 3) {
+        ItemStack current = spearSlot >= 0 && spearSlot < 9 ? inv.getItem(spearSlot) : null;
+        if (spearSlot < 0 || spearSlot >= 9 || !ItemKinds.isSpear(current) || getEnchantLevel(current, "lunge") < 1) {
             int spearAt = -1;
+            int bestLvl = 0;
 
             for (int i = 0; i < 36; i++) {
-                if (getEnchantLevel(inv.getItem(i), "lunge") >= 3) {
-                    spearAt = i;
-                    break;
+                ItemStack s = inv.getItem(i);
+                if (ItemKinds.isSpear(s)) {
+                    int lvl = getEnchantLevel(s, "lunge");
+                    if (lvl > bestLvl) {
+                        bestLvl = lvl;
+                        spearAt = i;
+                    }
                 }
             }
 
@@ -609,11 +694,11 @@ public final class SpearMaceController {
 
         for (int i = 0; i < 36; i++) {
             ItemStack s = inv.getItem(i);
-            if (!spearAnywhere && getEnchantLevel(s, "lunge") >= 3) {
+            if (!spearAnywhere && ItemKinds.isSpear(s) && getEnchantLevel(s, "lunge") >= 1) {
                 spearAnywhere = true;
             }
 
-            if (!maceAnywhere && ItemKinds.is(s, Material.MACE) && getEnchantLevel(s, "wind_burst") >= 1) {
+            if (!maceAnywhere && ItemKinds.is(s, Material.MACE)) {
                 maceAnywhere = true;
             }
 
@@ -622,7 +707,8 @@ public final class SpearMaceController {
             }
         }
 
-        if (!spearAnywhere && spearPopOffhand && getEnchantLevel(inv.getItemInOffHand(), "lunge") >= 3) {
+        ItemStack offhandItem = inv.getItemInOffHand();
+        if (!spearAnywhere && spearPopOffhand && ItemKinds.isSpear(offhandItem) && getEnchantLevel(offhandItem, "lunge") >= 1) {
             spearAnywhere = true;
         }
 
@@ -643,27 +729,63 @@ public final class SpearMaceController {
 
     private int findLungeSpearSlot() {
         PlayerInventory inv = bot.getInventory();
-
-        for (int i = 0; i < 9; i++) {
-            if (getEnchantLevel(inv.getItem(i), "lunge") >= 3) {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    private int findWindBurstMaceSlot() {
-        PlayerInventory inv = bot.getInventory();
+        int best = -1;
+        int bestLvl = 0;
 
         for (int i = 0; i < 9; i++) {
             ItemStack s = inv.getItem(i);
-            if (ItemKinds.is(s, Material.MACE) && getEnchantLevel(s, "wind_burst") >= 1) {
-                return i;
+            if (ItemKinds.isSpear(s)) {
+                int lvl = getEnchantLevel(s, "lunge");
+                if (lvl > bestLvl) {
+                    bestLvl = lvl;
+                    best = i;
+                }
             }
         }
 
-        return -1;
+        return best;
+    }
+
+    private int findMaceSlot() {
+        PlayerInventory inv = bot.getInventory();
+        int bestHotbarWb = -1;
+        int bestHotbarWbLvl = 0;
+        int fallbackHotbar = -1;
+        for (int i = 0; i < 9; i++) {
+            ItemStack s = inv.getItem(i);
+            if (ItemKinds.is(s, Material.MACE)) {
+                int wb = getEnchantLevel(s, "wind_burst");
+                if (wb > bestHotbarWbLvl) {
+                    bestHotbarWbLvl = wb;
+                    bestHotbarWb = i;
+                } else if (fallbackHotbar < 0) {
+                    fallbackHotbar = i;
+                }
+            }
+        }
+        if (bestHotbarWb >= 0) {
+            return bestHotbarWb;
+        }
+        if (fallbackHotbar >= 0) {
+            return fallbackHotbar;
+        }
+
+        int bestInvWb = -1;
+        int bestInvWbLvl = 0;
+        int fallbackInv = -1;
+        for (int i = 9; i < 36; i++) {
+            ItemStack s = inv.getItem(i);
+            if (ItemKinds.is(s, Material.MACE)) {
+                int wb = getEnchantLevel(s, "wind_burst");
+                if (wb > bestInvWbLvl) {
+                    bestInvWbLvl = wb;
+                    bestInvWb = i;
+                } else if (fallbackInv < 0) {
+                    fallbackInv = i;
+                }
+            }
+        }
+        return bestInvWb >= 0 ? bestInvWb : fallbackInv;
     }
 
     private int findWindChargeSlot() {

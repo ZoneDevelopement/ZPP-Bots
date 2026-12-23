@@ -1,6 +1,7 @@
 package dev.nandi0813.zppbots.brain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.nandi0813.zppbots.brain.SpecialsPhase.CpvpPick;
@@ -8,6 +9,7 @@ import dev.nandi0813.zppbots.settings.Difficulty;
 import dev.nandi0813.zppbots.settings.PresetTuning;
 import dev.nandi0813.zppbots.tuning.BotTuning;
 import dev.nandi0813.zppbots.tuning.TuningKey;
+import org.bukkit.Material;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
@@ -34,8 +36,9 @@ class SpecialsPhaseTest {
     }
 
     @Test
-    void chainWhenTargetHealthy() {
-        assertEquals(CpvpPick.CHAIN, pick(true, false, 100, 0, false, 999, 999, false));
+    void crystalChosenWhenTargetHealthyAndAnchorNotPreferred() {
+        assertEquals(CpvpPick.CRYSTAL, pick(true, false, 100, 0, false, 999, 999, false));
+        assertEquals(CpvpPick.CHAIN, pick(true, false, 100, 0, false, 999, 999, true));
         assertEquals(CpvpPick.CHAIN, pick(true, false, 100, 0, true, 999, 999, false));
         assertEquals(CpvpPick.ANCHOR, pick(false, false, 100, 0, true, 999, 999, false));
     }
@@ -43,20 +46,34 @@ class SpecialsPhaseTest {
     @Test
     void mirrorsRecentOpponentTool() {
         assertEquals(CpvpPick.ANCHOR, pick(false, false, 100, 0, false, 20, 30, false));
+        assertEquals(CpvpPick.CHAIN, pick(true, false, 100, 0, false, 20, 30, false));
         assertEquals(CpvpPick.CRYSTAL, pick(false, false, 100, 0, false, 40, 30, true));
+        assertEquals(CpvpPick.CRYSTAL, pick(true, false, 100, 0, true, 40, 30, true));
+    }
+
+    @Test
+    void classifiesOpponentToolsSymmetrically() {
+        assertEquals(CpvpPick.CRYSTAL, SpecialsPhase.classifyOpponentTool(Material.END_CRYSTAL));
+        assertEquals(CpvpPick.CRYSTAL, SpecialsPhase.classifyOpponentTool(Material.OBSIDIAN));
+        assertEquals(CpvpPick.ANCHOR, SpecialsPhase.classifyOpponentTool(Material.RESPAWN_ANCHOR));
+        assertEquals(CpvpPick.ANCHOR, SpecialsPhase.classifyOpponentTool(Material.GLOWSTONE));
+        assertNull(SpecialsPhase.classifyOpponentTool(Material.DIAMOND_SWORD));
+        assertNull(SpecialsPhase.classifyOpponentTool(null));
     }
 
     @Test
     void fallsBackToPreference() {
         assertEquals(CpvpPick.ANCHOR, pick(false, false, 100, 0, false, 999, 999, true));
+        assertEquals(CpvpPick.CHAIN, pick(true, false, 100, 0, false, 999, 999, true));
         assertEquals(CpvpPick.CRYSTAL, pick(false, false, 100, 0, false, 999, 999, false));
+        assertEquals(CpvpPick.CRYSTAL, pick(true, false, 100, 0, false, 999, 999, false));
     }
 
     @Test
     void anchorScoreAddsAndSubtracts() {
-        assertEquals(0.97, SpecialsPhase.anchorScore(MEDIUM, true, 20.0F, 0.0, false), 1e-9);
-        assertEquals(0.7, SpecialsPhase.anchorScore(MEDIUM, false, 10.0F, 1.0, false), 1e-9);
-        assertEquals(0.75, SpecialsPhase.anchorScore(MEDIUM, true, 20.0F, 1.0, true), 1e-9);
+        assertEquals(0.56, SpecialsPhase.anchorScore(MEDIUM, true, 20.0F, 0.0, false), 1e-9);
+        assertEquals(0.38, SpecialsPhase.anchorScore(MEDIUM, false, 10.0F, 1.0, false), 1e-9);
+        assertEquals(0.36, SpecialsPhase.anchorScore(MEDIUM, true, 20.0F, 1.0, true), 1e-9);
     }
 
     @Test

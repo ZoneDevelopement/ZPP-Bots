@@ -33,10 +33,13 @@ final class SpecialsPhase {
         CHAIN
     }
 
+    private static final int MIN_CRYSTAL_TICKS_FOR_ANCHOR = 15;
+
     final BotBrain brain;
     private final BotContext ctx;
     private final Player bot;
     private boolean atStandoff = false;
+    private int crystalActiveTicks = 0;
 
     SpecialsPhase(BotBrain brain) {
         this.brain = brain;
@@ -130,9 +133,16 @@ final class SpecialsPhase {
                         if (brain.aiTier == BotAiTier.FULL && !brain.healing && playerTarget) {
                             watchOpponentTool(brain.target);
                             if (brain.crystalPvpController.isExecuting()) {
+                                boolean wasActive = !brain.crystalPvpController.isRepositioning();
                                 boolean busy = brain.crystalPvpController.tick(brain.target, brain.dist);
+                                if (wasActive) {
+                                    crystalActiveTicks++;
+                                }
                                 if (!brain.crystalPvpController.isExecuting()) {
-                                    brain.anchorAfterCrystal = true;
+                                    if (crystalActiveTicks >= MIN_CRYSTAL_TICKS_FOR_ANCHOR) {
+                                        brain.anchorAfterCrystal = true;
+                                    }
+                                    crystalActiveTicks = 0;
                                 }
 
                                 if (busy) {
@@ -151,6 +161,7 @@ final class SpecialsPhase {
                                 CpvpPick pick = pickCpvp(brain.target);
                                 if (pick == CpvpPick.CRYSTAL) {
                                     if (brain.crystalPvpController.tick(brain.target, brain.dist)) {
+                                        crystalActiveTicks = 0;
                                         brain.crystalAfterChainUntil = 0;
                                         return true;
                                     }
@@ -167,7 +178,9 @@ final class SpecialsPhase {
                                         return true;
                                     }
 
-                                    if (!brain.anchorPvpController.isCoolingDown() && brain.crystalPvpController.tick(brain.target, brain.dist)) {
+                                    brain.anchorAfterCrystal = false;
+                                    if (brain.crystalPvpController.tick(brain.target, brain.dist)) {
+                                        crystalActiveTicks = 0;
                                         return true;
                                     }
                                 }
@@ -276,29 +289,40 @@ final class SpecialsPhase {
             int sinceAnchor,
             int sinceCrystal,
             BooleanSupplier preferAnchor) {
+        int recentToolTicks = profile.integer(TuningKey.SPECIALS_CPVP_RECENT_TOOL_TICKS);
         if (targetHigh) {
             return CpvpPick.CRYSTAL;
         } else if (tickCount < crystalAfterChainUntil) {
             return CpvpPick.CRYSTAL;
+        } else if (sinceCrystal <= recentToolTicks && sinceCrystal < sinceAnchor) {
+            return CpvpPick.CRYSTAL;
+        } else if (sinceAnchor <= recentToolTicks && sinceAnchor <= sinceCrystal) {
+            return chainHp ? CpvpPick.CHAIN : CpvpPick.ANCHOR;
         } else if (anchorAfterCrystal) {
             return chainHp ? CpvpPick.CHAIN : CpvpPick.ANCHOR;
-        } else if (chainHp) {
-            return CpvpPick.CHAIN;
-        } else if (sinceAnchor <= profile.integer(TuningKey.SPECIALS_CPVP_RECENT_TOOL_TICKS) && sinceAnchor <= sinceCrystal) {
-            return CpvpPick.ANCHOR;
-        } else if (sinceCrystal <= profile.integer(TuningKey.SPECIALS_CPVP_RECENT_TOOL_TICKS)) {
-            return CpvpPick.CRYSTAL;
         } else {
-            return preferAnchor.getAsBoolean() ? CpvpPick.ANCHOR : CpvpPick.CRYSTAL;
+            return preferAnchor.getAsBoolean() ? (chainHp ? CpvpPick.CHAIN : CpvpPick.ANCHOR) : CpvpPick.CRYSTAL;
         }
     }
 
     void watchOpponentTool(LivingEntity t) {
         EntityEquipment equipment = t.getEquipment();
         ItemStack main = equipment == null ? null : equipment.getItemInMainHand();
-        if (ItemKinds.is(main, Material.RESPAWN_ANCHOR) || ItemKinds.is(main, Material.GLOWSTONE)) {
+        CpvpPick tool = main == null ? null : classifyOpponentTool(main.getType());
+        if (tool == CpvpPick.ANCHOR) {
             brain.oppAnchorTick = brain.tickCount;
+        } else if (tool == CpvpPick.CRYSTAL) {
+            brain.oppCrystalTick = brain.tickCount;
         }
+    }
+
+    static CpvpPick classifyOpponentTool(Material type) {
+        if (type == Material.RESPAWN_ANCHOR || type == Material.GLOWSTONE) {
+            return CpvpPick.ANCHOR;
+        } else if (type == Material.END_CRYSTAL || type == Material.OBSIDIAN) {
+            return CpvpPick.CRYSTAL;
+        }
+        return null;
     }
 
     void noteBlastFrom(LivingEntity t) {
@@ -343,9 +367,7 @@ final class SpecialsPhase {
             return false;
         } else {
             boolean cpvp = inCrystalPvpMode(t);
-            if (brain.fightState.isOpening()) {
-                return true;
-            } else if (cpvp && brain.tickCount - brain.lastAnchorActiveTick < ctx.tuning().integer(TuningKey.SPECIALS_ANCHOR_ACTIVE_GAP_TICKS)) {
+            if (cpvp && brain.tickCount - brain.lastAnchorActiveTick < ctx.tuning().integer(TuningKey.SPECIALS_ANCHOR_ACTIVE_GAP_TICKS)) {
                 return false;
             } else {
                 double speedSq = ctx.match().velocityOf(t).horizontalDistanceSqr();

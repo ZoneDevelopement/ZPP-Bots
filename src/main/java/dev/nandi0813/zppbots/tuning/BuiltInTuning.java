@@ -258,7 +258,7 @@ public final class BuiltInTuning {
             m.put(TuningKey.ELYTRA_SPEAR_AIR_TRIGGER_RANGE, new BigDecimal("60"));
             m.put(TuningKey.WANDER_BLOCKED_PAUSE_BASE, new BigDecimal("10"));
             m.put(TuningKey.MELEE_MISS_PITCH_SPREAD, new BigDecimal("12"));
-            m.put(TuningKey.SPECIALS_ANCHOR_GROUND_BONUS, new BigDecimal("0.12"));
+            m.put(TuningKey.SPECIALS_ANCHOR_GROUND_BONUS, new BigDecimal("0.08"));
             m.put(TuningKey.BUILD_FIGHT_WATER_MAX_DIST, new BigDecimal("4.5"));
             m.put(TuningKey.RESTOCK_WEIGHT_FOOD, new BigDecimal("4"));
             m.put(TuningKey.TARGET_CLOSE_SWITCH_MARGIN, new BigDecimal("3"));
@@ -412,7 +412,7 @@ public final class BuiltInTuning {
             m.put(TuningKey.MELEE_GRAPPLE_MIN_DIST, new BigDecimal("12"));
             m.put(TuningKey.ELYTRA_MACE_RECHAIN_CHANCE_L1, new BigDecimal("0"));
             m.put(TuningKey.PLANNER_SOUL_SOIL_COST, new BigDecimal("2"));
-            m.put(TuningKey.SPEAR_MACE_DASH_CHAIN_SPEED, new BigDecimal("0.45"));
+            m.put(TuningKey.SPEAR_MACE_DASH_CHAIN_SPEED, new BigDecimal("0.95"));
             m.put(TuningKey.MELEE_CRIT_JUMP_MAX_HURT, new BigDecimal("6"));
             m.put(TuningKey.JUMP_PLACE_STOP_DIST, new BigDecimal("7"));
             m.put(TuningKey.RESTOCK_TARGET_FIRE_TNT, new BigDecimal("8"));
@@ -476,7 +476,7 @@ public final class BuiltInTuning {
             m.put(TuningKey.COMBO_BREAK_JUMP_AT, new BigDecimal("2"));
             m.put(TuningKey.DIVE_LEAD_MOVING_SPEED, new BigDecimal("0.06"));
             m.put(TuningKey.MELEE_BLOCKHIT_DEFAULT_TICKS, new BigDecimal("30"));
-            m.put(TuningKey.SPECIALS_ANCHOR_STILL_BONUS, new BigDecimal("0.07"));
+            m.put(TuningKey.SPECIALS_ANCHOR_STILL_BONUS, new BigDecimal("0.05"));
             m.put(TuningKey.ELYTRA_MACE_TARGET_HEIGHT, new BigDecimal("10"));
             m.put(TuningKey.BEHAVIOR_USE_COBWEBS, Boolean.TRUE);
             m.put(TuningKey.ELYTRA_SKILL_STEER_L1, new BigDecimal("0.35"));
@@ -526,7 +526,7 @@ public final class BuiltInTuning {
             m.put(TuningKey.TECHNIQUE_PEARL_GRAPPLE, Boolean.TRUE);
             m.put(TuningKey.BOAT_DROP_MAX_AGE, new BigDecimal("60"));
             m.put(TuningKey.MELEE_ADAPTIVE_LOSING_COMBO_HITS, new BigDecimal("3"));
-            m.put(TuningKey.SPECIALS_ANCHOR_HEALTHY_BONUS, new BigDecimal("0.08"));
+            m.put(TuningKey.SPECIALS_ANCHOR_HEALTHY_BONUS, new BigDecimal("0.05"));
             m.put(TuningKey.WATER_EXIT_MAX_DETOUR, new BigDecimal("8"));
             m.put(TuningKey.HEAL_FLEE_DOT, new BigDecimal("0.5"));
             m.put(TuningKey.RESTOCK_WEIGHT_TOTEM_MISSING, new BigDecimal("10"));
@@ -1033,7 +1033,7 @@ public final class BuiltInTuning {
             m.put(TuningKey.MELEE_CROUCH_DODGE_TICKS, new BigDecimal("3"));
             m.put(TuningKey.WEAPON_BACKSTAB_FACING_DOT, new BigDecimal("-0.17"));
             m.put(TuningKey.PLANNER_BEAM_WIDTH, new BigDecimal("3"));
-            m.put(TuningKey.CRYSTAL_SESSION_TICKS, new BigDecimal("10"));
+            m.put(TuningKey.CRYSTAL_SESSION_TICKS, new BigDecimal("40"));
             m.put(TuningKey.DIVE_LEAD_OLD_WEIGHT, new BigDecimal("0.45"));
             m.put(TuningKey.ELYTRA_MACE_AIR_TRIGGER_RANGE, new BigDecimal("50"));
             m.put(TuningKey.MELEE_FEINT_TICKS_SPAN, new BigDecimal("4"));
@@ -1232,7 +1232,7 @@ public final class BuiltInTuning {
             m.put(TuningKey.HEAL_SAFE_HP, new BigDecimal("14"));
             m.put(TuningKey.BEHAVIOR_STRAFE_IN_COMBO, Boolean.TRUE);
             m.put(TuningKey.MELEE_ARMOR_MISSING_PIECES, new BigDecimal("2"));
-            m.put(TuningKey.SPECIALS_ANCHOR_BASE, new BigDecimal("0.7"));
+            m.put(TuningKey.SPECIALS_ANCHOR_BASE, new BigDecimal("0.38"));
             m.put(TuningKey.ANCHOR_REANCHOR_DIST_SQR, new BigDecimal("64"));
             m.put(TuningKey.MELEE_DEFLECT_TICKS, new BigDecimal("4"));
     }

@@ -28,6 +28,9 @@ class BuiltInTuningTest {
         assertEquals(0, new BigDecimal("1").compareTo(BotTuning.profile(5).number(TuningKey.ACCURACY)));
         assertEquals(0, new BigDecimal("0.1").compareTo(BotTuning.profile(3).number(TuningKey.MISS_CHANCE)));
         assertTrue(BotTuning.profile(3).flag(TuningKey.BEHAVIOR_USE_BOWS));
+        assertEquals(40, BotTuning.profile(3).integer(TuningKey.CRYSTAL_SESSION_TICKS));
+        assertEquals(0, new BigDecimal("0.38").compareTo(BotTuning.profile(3).number(TuningKey.SPECIALS_ANCHOR_BASE)));
+        assertEquals(0, new BigDecimal("0.95").compareTo(BotTuning.profile(3).number(TuningKey.SPEAR_MACE_DASH_CHAIN_SPEED)));
     }
 
     @Test

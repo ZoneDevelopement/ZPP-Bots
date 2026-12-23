@@ -10,7 +10,9 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PearlCatchControllerTest {
 
@@ -48,6 +50,43 @@ class PearlCatchControllerTest {
         assertArrayEquals(new int[] {-3, 0}, PearlCatchController.probeOffset(2, 3));
         assertArrayEquals(new int[] {0, -1}, PearlCatchController.probeOffset(4, 1));
         assertArrayEquals(new int[] {3, 0}, PearlCatchController.probeOffset(6, 3));
+    }
+
+    @Test
+    void angleWindChargePitchMatchesPearlArc() {
+        assertEquals(-53.5F, PearlCatchController.computeAngleWcPitch(-55.0F), 1e-6F);
+        assertEquals(-88.5F, PearlCatchController.computeAngleWcPitch(-90.0F), 1e-6F);
+        assertEquals(90.0F, PearlCatchController.computeAngleWcPitch(89.5F), 1e-6F);
+    }
+
+    @Test
+    void higherPearlWaitsForApexAndWindChargeCooldown() {
+        assertFalse(PearlCatchController.readyForHigherPearl(0.25, false, 10));
+        assertFalse(PearlCatchController.readyForHigherPearl(0.05, true, 6));
+        assertTrue(PearlCatchController.readyForHigherPearl(0.05, true, 10));
+        assertTrue(PearlCatchController.readyForHigherPearl(0.05, false, 6));
+    }
+
+    @Test
+    void airborneFallingRejectsGroundedGravityAndEarlyLowDrop() {
+        assertFalse(PearlCatchController.isAirborneFalling(true, -0.0784, 64.0, 64.0, 15));
+        assertFalse(PearlCatchController.isAirborneFalling(false, 0.2, 70.0, 64.0, 15));
+        assertFalse(PearlCatchController.isAirborneFalling(false, -0.2, 65.0, 64.0, 4));
+        assertTrue(PearlCatchController.isAirborneFalling(false, -0.2, 67.0, 64.0, 4));
+        assertTrue(PearlCatchController.isAirborneFalling(false, -0.2, 65.0, 64.0, 11));
+    }
+
+    @Test
+    void wallAlignmentAcceptsFrontConeAndRejectsSideOrBackWalls() {
+        assertTrue(PearlCatchController.isWallAlignedWithTarget(0.0F, 0.0F));
+        assertTrue(PearlCatchController.isWallAlignedWithTarget(60.0F, 0.0F));
+        assertTrue(PearlCatchController.isWallAlignedWithTarget(-60.0F, 0.0F));
+        assertTrue(PearlCatchController.isWallAlignedWithTarget(315.0F, -45.0F));
+        assertTrue(PearlCatchController.isWallAlignedWithTarget(350.0F, 10.0F));
+        assertFalse(PearlCatchController.isWallAlignedWithTarget(65.0F, 0.0F));
+        assertFalse(PearlCatchController.isWallAlignedWithTarget(90.0F, 0.0F));
+        assertFalse(PearlCatchController.isWallAlignedWithTarget(180.0F, 0.0F));
+        assertFalse(PearlCatchController.isWallAlignedWithTarget(270.0F, 0.0F));
     }
 
     private static BotTuning.Profile profile(JSONObject root) {

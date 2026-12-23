@@ -11,6 +11,7 @@ import dev.nandi0813.zppbots.mc.Vec3;
 import dev.nandi0813.zppbots.settings.TechniqueConfig;
 import dev.nandi0813.zppbots.tuning.BotTuning;
 import dev.nandi0813.zppbots.tuning.TuningKey;
+import dev.nandi0813.zppbots.util.BotMath;
 import dev.nandi0813.zppbots.util.ElytraFlight;
 import dev.nandi0813.zppbots.util.EnchantmentUtils;
 import dev.nandi0813.zppbots.util.InventoryUtils;
@@ -33,15 +34,17 @@ public final class PearlCatchController {
     private static final int TICK_AIRBORNE = 5;
     private static final double APEX_Y_VELOCITY = 0.08;
     private static final float ANGLE_PEARL_PITCH = -55.0F;
-    private static final float ANGLE_DRAG_DOWN = 20.0F;
+    private static final float ANGLE_WC_PITCH_OFFSET = 1.5F;
     private static final int INSTANT_PARK_TICKS = 20;
     private static final int WALL_PROBE_DIST = 3;
     private static final int WALL_MIN_HEIGHT = 4;
+    private static final float WALL_MAX_TARGET_ANGLE_DEG = 60.0F;
     private static final int PRELAUNCH_TICK = 1;
     private static final int WC_COOLDOWN_TICKS = 11;
     private static final float PRELAUNCH_PITCH = 80.0F;
     private static final double MIN_FALL_DIST = 1.5;
     private static final int MAX_AIRBORNE_TICKS = 100;
+    private static final int GROUNDED_AIRBORNE_ABORT_TICKS = 35;
     private static final int MAX_LAUNCH_TICKS = 40;
     private static final int WC_RETRY_TICKS = 14;
     private static final int MAX_SMASH_TICKS = 40;
@@ -61,6 +64,8 @@ public final class PearlCatchController {
     private boolean vNoWc = false;
     private float vWallYaw = Float.NaN;
     private float vWcPitch = Float.NaN;
+    private float lockedYaw = Float.NaN;
+    private double launchY = 0.0;
     private boolean vFaceTarget = false;
     private boolean vWaitForApex = false;
     private boolean apexSeen = false;
@@ -122,6 +127,7 @@ public final class PearlCatchController {
         unequipElytra();
         phase = Phase.IDLE;
         phaseTick = 0;
+        lockedYaw = Float.NaN;
         catchTarget = null;
     }
 
@@ -160,6 +166,7 @@ public final class PearlCatchController {
         wcFired = false;
         pearlFired = false;
         preLaunchFired = false;
+        launchY = Ent.pos(bot).y();
         catchTarget = target;
         resolveVariant(target);
         enterPhase(Phase.LAUNCHING);
@@ -196,6 +203,25 @@ public final class PearlCatchController {
         return TechniqueConfig.PearlCatchVariant.HIGHER;
     }
 
+    static float computeAngleWcPitch(float pearlPitch) {
+        return Math.max(-90.0F, Math.min(90.0F, pearlPitch + ANGLE_WC_PITCH_OFFSET));
+    }
+
+    static boolean readyForHigherPearl(double vy, boolean wcOnCooldown, int phaseTick) {
+        if (vy > APEX_Y_VELOCITY) {
+            return false;
+        }
+        return !wcOnCooldown || phaseTick >= PRELAUNCH_TICK + WC_COOLDOWN_TICKS - 2;
+    }
+
+    static boolean isAirborneFalling(boolean onGround, double vy, double y, double launchY, int phaseTick) {
+        return !onGround && vy < -0.05 && (phaseTick > 10 || y > launchY + 2.0);
+    }
+
+    static boolean isWallAlignedWithTarget(float wallYaw, float targetYaw) {
+        return Math.abs(BotMath.wrapDegrees(wallYaw - targetYaw)) <= WALL_MAX_TARGET_ANGLE_DEG;
+    }
+
     private void resolveVariant(LivingEntity target) {
         vPitch = -90.0F;
         vPearlTick = TICK_FIRE_PEARL;
@@ -207,6 +233,7 @@ public final class PearlCatchController {
         vPreLaunch = false;
         vWallYaw = Float.NaN;
         vWcPitch = Float.NaN;
+        lockedYaw = Float.NaN;
         vFaceTarget = false;
         vWaitForApex = false;
         apexSeen = false;
@@ -215,7 +242,7 @@ public final class PearlCatchController {
         Vec3 tpos = Ent.pos(target);
         TechniqueConfig.PearlCatchVariant type = resolveType(
                 ctx.tuning(), setting, Math.hypot(tpos.x() - pos.x(), tpos.z() - pos.z()), target.isOnGround());
-        float wallYaw = probeWallYaw();
+        float wallYaw = probeWallYaw(target);
         if (Float.isNaN(wallYaw)
                 || setting != TechniqueConfig.PearlCatchVariant.STANDARD && setting != TechniqueConfig.PearlCatchVariant.SMART) {
             switch (type) {
@@ -235,10 +262,10 @@ public final class PearlCatchController {
                 }
                 case ANGLE -> {
                     vPitch = ANGLE_PEARL_PITCH;
-                    vWcPitch = -35.0F;
+                    vWcPitch = computeAngleWcPitch(ANGLE_PEARL_PITCH);
                     vFaceTarget = true;
                     vPearlTick = 1;
-                    vWcTick = 4;
+                    vWcTick = vPearlTick + 2;
                     vAirborne = vWcTick + 3;
                 }
                 default -> {
@@ -279,12 +306,17 @@ public final class PearlCatchController {
         return new int[] {(int) Math.round(-Math.sin(ang) * d), (int) Math.round(Math.cos(ang) * d)};
     }
 
-    private float probeWallYaw() {
+    private float probeWallYaw(LivingEntity target) {
         BlockPos feet = Ent.blockPos(bot);
+        float targetYaw = yawTo(target);
         float best = Float.NaN;
         int bestDist = Integer.MAX_VALUE;
         for (int i = 0; i < 8; i++) {
             double ang = i * (Math.PI / 4);
+            float wallYaw = (float) Math.toDegrees(ang);
+            if (!isWallAlignedWithTarget(wallYaw, targetYaw)) {
+                continue;
+            }
             for (int d = 1; d <= WALL_PROBE_DIST; d++) {
                 int[] off = probeOffset(i, d);
                 BlockPos at = feet.offset(off[0], 1, off[1]);
@@ -298,7 +330,7 @@ public final class PearlCatchController {
                     }
                     if (tall && d < bestDist) {
                         bestDist = d;
-                        best = (float) Math.toDegrees(ang);
+                        best = wallYaw;
                     }
                     break;
                 }
@@ -321,7 +353,7 @@ public final class PearlCatchController {
         ctx.controls().setSprinting(false);
         ctx.controls().stopLookInterpolation();
         float pitchNow = vPitch;
-        if (vPreLaunch && settled && phaseTick <= 1) {
+        if (vPreLaunch && settled && !preLaunchFired) {
             pitchNow = PRELAUNCH_PITCH;
         } else if (!Float.isNaN(vWcPitch) && settled && phaseTick >= vWcTick) {
             pitchNow = vWcPitch;
@@ -331,7 +363,7 @@ public final class PearlCatchController {
             yaw = vWallYaw;
         }
         if (vFaceTarget && catchTarget != null) {
-            yaw = yawTo(catchTarget);
+            yaw = Float.isNaN(lockedYaw) ? yawTo(catchTarget) : lockedYaw;
         }
         ctx.controls().look(yaw, pitchNow);
         holdForSequence();
@@ -350,13 +382,13 @@ public final class PearlCatchController {
             return true;
         }
         if (vWaitForApex && !apexSeen && phaseTick > 1) {
-            boolean rising = Ent.velocity(bot).y() > APEX_Y_VELOCITY;
-            if (rising) {
+            boolean wcOnCooldown = bot.hasCooldown(new ItemStack(Material.WIND_CHARGE));
+            if (!readyForHigherPearl(Ent.velocity(bot).y(), wcOnCooldown, phaseTick)) {
                 return true;
             }
             apexSeen = true;
             vPearlTick = phaseTick;
-            vWcTick = Math.max(phaseTick + 1, 12);
+            vWcTick = phaseTick + 2;
             vAirborne = vWcTick + 3;
         }
         // Direct setDeltaMovement hold-still before the throws is not used; stopMoving above is the only hold.
@@ -365,6 +397,9 @@ public final class PearlCatchController {
             if (ItemKinds.is(bot.getInventory().getItemInMainHand(), Material.ENDER_PEARL)) {
                 ctx.hands().useItem(EquipmentSlot.HAND);
                 pearlFired = true;
+                if (vFaceTarget) {
+                    lockedYaw = yaw;
+                }
             }
         }
         if (phaseTick >= vWcTick && !vNoWc && !wcFired) {
@@ -403,11 +438,14 @@ public final class PearlCatchController {
         } else if (phaseTick > MAX_AIRBORNE_TICKS) {
             abort();
             return false;
+        } else if (bot.isOnGround() && phaseTick > GROUNDED_AIRBORNE_ABORT_TICKS) {
+            abort();
+            return false;
         }
         InventoryUtils.select(ctx, maceSlot);
         faceTarget(target);
         driftToward(target);
-        boolean falling = Ent.velocity(bot).y() < -0.05 && phaseTick > 10;
+        boolean falling = isAirborneFalling(bot.isOnGround(), Ent.velocity(bot).y(), Ent.pos(bot).y(), launchY, phaseTick);
         if (falling) {
             double hd = horizDist(target);
             if (hd > ctx.tuning().number(TuningKey.PEARL_CATCH_GLIDE_ENTER_HORIZ).doubleValue()
@@ -630,7 +668,7 @@ public final class PearlCatchController {
     }
 
     private void driftToward(LivingEntity target) {
-        double dist = Ent.dist(bot, target);
+        double dist = horizDist(target);
         if (dist > ctx.tuning().number(TuningKey.PEARL_CATCH_DRIFT_STOP_DIST).doubleValue()) {
             ctx.controls().moveForward();
             ctx.controls().setSprinting(dist > ctx.tuning().number(TuningKey.PEARL_CATCH_DRIFT_SPRINT_DIST).doubleValue());
