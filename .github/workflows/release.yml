@@ -2,25 +2,152 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version_type:
+        description: 'Version type for Modrinth'
+        required: true
+        default: 'release'
+        type: choice
+        options:
+          - release
+          - beta
+          - alpha
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Resolve version and channel
+        id: meta
+        run: |
+          GRADLE_VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' build.gradle.kts)
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+          else
+            VERSION="$GRADLE_VERSION"
+            TAG="v$VERSION"
+          fi
+
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            VERSION_TYPE="${{ inputs.version_type }}"
+          elif [[ "$VERSION" == *alpha* ]]; then
+            VERSION_TYPE="alpha"
+          elif [[ "$VERSION" == *beta* || "$VERSION" == *rc* ]]; then
+            VERSION_TYPE="beta"
+          else
+            VERSION_TYPE="release"
+          fi
+
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            CLIFF_ARGS="--latest --strip header"
+          else
+            CLIFF_ARGS="--unreleased --tag $TAG --strip header"
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version_type=$VERSION_TYPE" >> "$GITHUB_OUTPUT"
+          echo "cliff_args=$CLIFF_ARGS" >> "$GITHUB_OUTPUT"
+          echo "Releasing ZPP-Bots $VERSION (tag $TAG, channel $VERSION_TYPE)"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
+
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew build -PlocalApi=false
-      - name: Create release
+
+      - name: Build
+        run: ./gradlew build -PlocalApi=false
+
+      - name: Generate release notes
+        id: cliff
+        uses: orhun/git-cliff-action@v4
+        with:
+          config: cliff.toml
+          args: ${{ steps.meta.outputs.cliff_args }}
+        env:
+          OUTPUT: CHANGES.md
+
+      - name: Prepare changelog
+        id: notes
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          if [ -s CHANGES.md ]; then
+            cp CHANGES.md RELEASE_NOTES.md
+          else
+            echo "ZPP-Bots $VERSION" > RELEASE_NOTES.md
+          fi
+
+          delim="EOF_$(openssl rand -hex 8)"
+          {
+            echo "body<<$delim"
+            cat RELEASE_NOTES.md
+            echo "$delim"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" build/libs/ZPP-Bots-*.jar --generate-notes
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          VERSION_TYPE: ${{ steps.meta.outputs.version_type }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "GitHub release $TAG already exists, skipping creation."
+          else
+            EXTRA_ARGS=""
+            if [[ "$VERSION_TYPE" != "release" ]]; then
+              EXTRA_ARGS="--prerelease"
+            fi
+            gh release create "$TAG" "build/libs/ZPP-Bots-$VERSION.jar" \
+              --target "$GITHUB_SHA" \
+              --title "ZPP-Bots $VERSION" \
+              --notes-file RELEASE_NOTES.md \
+              $EXTRA_ARGS
+          fi
+
+      - name: Publish to Modrinth
+        if: env.MODRINTH_TOKEN != ''
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          modrinth-id: DzgL7qVY
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          modrinth-featured: ${{ steps.meta.outputs.version_type == 'release' }}
+          files: build/libs/ZPP-Bots-${{ steps.meta.outputs.version }}.jar
+          name: ZPP-Bots ${{ steps.meta.outputs.version }}
+          version: ${{ steps.meta.outputs.version }}
+          version-type: ${{ steps.meta.outputs.version_type }}
+          changelog: ${{ steps.notes.outputs.body }}
+          loaders: |
+            paper
+            purpur
+          game-versions: '>=1.21.11 <=26.4'
+          game-version-filter: none
+          dependencies: |
+            ZonePracticePro(required){modrinth:WzNxcZw4}
+            packetevents(required){modrinth:packetevents}
+          retry-attempts: 3
+          retry-delay: 15000
