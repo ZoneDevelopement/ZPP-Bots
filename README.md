@@ -1,6 +1,6 @@
 # ZPP-Bots
 
-Free and open source PvP practice bots addon for [ZonePractice Pro](https://github.com/ZoneDevelopement/ZonePracticePro). The bots are server-side players driven by player-like inputs, so movement, combat, knockback, cooldowns, shields, food, potions and bows follow normal player rules. Difficulty and play style change only how a bot perceives, aims and decides; health, speed, reach, damage and items are the same on every level.
+Free and source-available PvP practice bots addon for [ZonePractice Pro](https://github.com/ZoneDevelopement/ZonePracticePro). The bots are server-side players driven by player-like inputs, so movement, combat, knockback, cooldowns, shields, food, potions and bows follow normal player rules. Difficulty and play style change only how a bot perceives, aims and decides; health, speed, reach, damage and items are the same on every level.
 
 ## Requirements
 
@@ -76,3 +76,7 @@ Each bot costs about 0.1–0.3 ms of server time per tick once the server has wa
 - Riptide only works in water or rain, like for players.
 - Bots are server-side players without a network connection. Packet-level anticheats do not see their inputs.
 - A team has at most 4 fighters. Parties fight on team 1 with bot fillers; the other team is all bots.
+
+## License
+
+ZPP-Bots is released under the license in [LICENSE](LICENSE).
